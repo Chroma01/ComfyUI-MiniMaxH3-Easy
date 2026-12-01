@@ -2354,16 +2354,14 @@ def _register_media_presets_route() -> bool:
 
     @routes.get("/minimax_h3_easy/media_presets")
     async def _media_presets_list(request):
-        entries = []
+        names = []
         directory = _media_presets_dir()
         if os.path.isdir(directory):
             for filename in os.listdir(directory):
                 if filename.endswith(".json"):
-                    full = os.path.join(directory, filename)
-                    entries.append((os.path.getmtime(full), filename[:-5]))
-        entries.sort(reverse=True)
-        presets = [name for _, name in entries]
-        return web.json_response({"ok": True, "presets": presets})
+                    names.append(filename[:-5])
+        names.sort(key=str.casefold)
+        return web.json_response({"ok": True, "presets": names})
 
     @routes.get("/minimax_h3_easy/media_presets/{name:.*}")
     async def _media_presets_get(request):
