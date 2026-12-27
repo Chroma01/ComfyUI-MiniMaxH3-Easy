@@ -2325,8 +2325,66 @@ def _register_prompt_optimizer_route_when_ready() -> None:
     threading.Thread(target=wait_for_server, daemon=True, name="MiniMaxH3PromptOptimizerRoute").start()
 
 
+def _h3_user_data_dir(*parts) -> str:
+    """Per-user data dir OUTSIDE the pack folder (ComfyUI/user/<user>/...).
+
+    Pack folder gets mirrored/reset by deploy tooling and node managers,
+    which has twice wiped gitignored runtime data (saved presets) from it.
+    The user dir is invisible to all of those. Portable install runs as the
+    single "default" user.
+    """
+    try:
+        from folder_paths import get_user_directory
+        base = get_user_directory()
+    except Exception:
+        # custom_nodes/<pack>/ is one level below the ComfyUI root.
+        root = os.path.dirname(os.path.dirname(os.path.dirname(
+            os.path.realpath(__file__))))
+        base = os.path.join(root, "user")
+    return os.path.join(base, "default", *parts)
+
+
+_h3_media_presets_migrated = False
+
+
+def _migrate_media_presets() -> None:
+    """One-time copy of media presets from the old in-pack location.
+
+    COPY, never move: an already-running instance still serves the legacy
+    location until restart, and must not lose files under it.
+    """
+    global _h3_media_presets_migrated
+    if _h3_media_presets_migrated:
+        return
+    _h3_media_presets_migrated = True
+    legacy = os.path.join(os.path.dirname(os.path.realpath(__file__)),
+                          "presets", "media")
+    try:
+        if not os.path.isdir(legacy):
+            return
+        target = _h3_user_data_dir("minimax_h3_easy", "media")
+        copied = 0
+        for filename in os.listdir(legacy):
+            if not filename.endswith(".json"):
+                continue
+            dst = os.path.join(target, filename)
+            if os.path.isfile(dst):
+                continue
+            os.makedirs(target, exist_ok=True)
+            with open(os.path.join(legacy, filename), "rb") as src, \
+                    open(dst, "wb") as out:
+                out.write(src.read())
+            copied += 1
+        if copied:
+            print(f"[MiniMaxH3Easy] copied {copied} legacy media preset(s) "
+                  f"to {target}")
+    except OSError as exc:
+        print(f"[MiniMaxH3Easy] legacy media preset migration failed: {exc}")
+
+
 def _media_presets_dir() -> str:
-    return os.path.join(os.path.dirname(os.path.realpath(__file__)), "presets", "media")
+    _migrate_media_presets()
+    return _h3_user_data_dir("minimax_h3_easy", "media")
 
 
 def _media_preset_path(name: str) -> str | None:
