@@ -2387,29 +2387,6 @@ def _media_presets_dir() -> str:
     return _h3_user_data_dir("minimax_h3_easy", "media")
 
 
-def _presets_git_commit(message: str) -> None:
-    """Version history: one preset edit = one LOCAL git commit (the model
-    CaptionCraft uses for caption files). The preset dir is its own git repo
-    with NO remote — preset names are personal and never leave the machine;
-    off-machine safety comes from the nightly D:\\ mirror. Degrades to a
-    silent no-op when git or the repo is missing.
-    """
-    repo = os.path.dirname(_media_presets_dir())
-    if not os.path.isdir(os.path.join(repo, ".git")):
-        return
-    git = shutil.which("git") or shutil.which("git.exe") or "git"
-    try:
-        subprocess.run([git, "-C", repo, "add", "-A"],
-                       capture_output=True, check=False)
-        subprocess.run(
-            [git, "-C", repo,
-             "-c", "user.name=preset-ui", "-c", "user.email=presets@local",
-             "commit", "-q", "-m", message],
-            capture_output=True, check=False)
-    except OSError:
-        pass
-
-
 def _media_preset_path(name: str) -> str | None:
     """Filesystem-safe preset leaf; unicode names are fine, path games are not."""
     safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", str(name or "").strip()).strip(". ")[:80]
@@ -2484,7 +2461,6 @@ def _register_media_presets_route() -> bool:
                 stored = _media_loader_widget_state(state)
                 json.dump(stored, handle,
                           ensure_ascii=False, separators=(",", ":"))
-            _presets_git_commit(f"save {os.path.basename(path)}")
             return web.json_response({
                 "ok": True,
                 "counts": {kind: len(entries) for kind, entries in state.items()},
@@ -2522,9 +2498,6 @@ def _register_media_presets_route() -> bool:
                 json.dump(data, handle, ensure_ascii=False, separators=(",", ":"))
             if target != path:
                 os.remove(path)
-            _presets_git_commit(
-                f"rename {os.path.basename(path)} -> {os.path.basename(target)}"
-                if target != path else f"update {os.path.basename(path)}")
             return web.json_response({"ok": True})
         except Exception as exc:
             return web.json_response({"ok": False, "error": str(exc)}, status=500)
@@ -2536,7 +2509,6 @@ def _register_media_presets_route() -> bool:
             return web.json_response({"ok": False, "error": "preset not found"}, status=404)
         try:
             os.remove(path)
-            _presets_git_commit(f"delete {os.path.basename(path)}")
             return web.json_response({"ok": True})
         except Exception as exc:
             return web.json_response({"ok": False, "error": str(exc)}, status=500)
